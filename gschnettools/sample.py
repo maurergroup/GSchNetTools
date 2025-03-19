@@ -14,7 +14,12 @@ class DatabaseSampler:
         bin_width (optional, default=10): Width of histogram bins in learned molecular weight distribution.
         min_sample_size (optional, default=100): Minimum size of sampled databases.
     '''
-    def __init__(self, bin_width=10, min_sample_size=100):
+    def __init__(self, sample_type='molwt', bin_width=10, min_sample_size=100):
+        if sample_type in ['molwt', 'natoms']:
+            self.sample_type = sample_type
+            self.property_func = {'molwt': self.get_masses, 'natoms': self.get_natoms}[sample_type]
+        else:
+            raise ValueError('Unknown sample type, must be one of ["molwt", "natoms"].')
         self.bin_width = bin_width
         self.min_sample_size = min_sample_size
         self.train_densities, self.bins = None, None
@@ -26,14 +31,21 @@ class DatabaseSampler:
             row = db.get(i+1)
             masses[i] = row.mass
         return masses
+    
+    def get_natoms(self, db: Database):
+        natoms = np.zeros(len(db), dtype=int)
+        for i in range(len(db)):
+            row = db.get(i+1)
+            natoms[i] = row.natoms
+        return natoms
 
 
     def train(self, db_file: str):
         db = connect(db_file)
-        masses = self.get_masses(db)
-        n_bins = np.ceil(max(masses)/self.bin_width)
+        prop = self.property_func(db)
+        n_bins = np.ceil(max(prop)/self.bin_width)
         bins = self.bin_width * np.arange(n_bins+1) - 0.5
-        heights, _, _ = plt.hist(masses, bins, density=True)
+        heights, _, _ = plt.hist(prop, bins, density=True)
         train_densities = heights * self.bin_width
         plt.close()
 
@@ -46,17 +58,17 @@ class DatabaseSampler:
             raise RuntimeError('DatabaseSampler has not been trained!')
         
         db = connect(db_file)
-        masses = self.get_masses(db)
-        bin_idxs = np.digitize(masses, self.bins) - 1
+        prop = self.property_func(db)
+        bin_idxs = np.digitize(prop, self.bins) - 1
         grouped_data = {i: [] for i in range(len(self.train_densities))}
-        data_idxs = [i for i in range(len(masses))]
+        data_idxs = [i for i in range(len(prop))]
         for data_idx, bin_idx in zip(data_idxs, bin_idxs):
             try:
                 grouped_data[bin_idx].append(data_idx)
             except KeyError:
                 continue
 
-        gen_densities = {i: len(group)/len(masses) for i, group in grouped_data.items()}
+        gen_densities = {i: len(group)/len(prop) for i, group in grouped_data.items()}
         gen_sample = []
         previous = []
         while len(gen_sample) < self.min_sample_size:
