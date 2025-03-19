@@ -66,8 +66,8 @@ class PCACore(AnalysisCore):
                 self.bonding_properties.append(f'nrings_{i}')
                 if 'aromaticity' in self.implemented_properties:
                     self.bonding_properties.append(f'nrings_{i}_aromatic')
-        if 'aromaticity' in self.implemented_properties:
-            self.bonding_properties.append('aromaticity')
+        # if 'aromaticity' in self.implemented_properties:
+            # self.bonding_properties.append('aromaticity')
         self.n_bonding_features = len(self.bonding_properties)
 
 
@@ -106,7 +106,8 @@ class PCACore(AnalysisCore):
             db_iterator: `Generator` object returned by an ASE database's `.select()` method.
             n: Number of rows in db_iterator. If left as None, assumes this should be `self.chunksize`.
         '''
-        bond_descs = np.zeros((n, self.n_bonding_features))
+        nrows = self.chunksize if n is None else n
+        bond_descs = np.zeros((nrows, self.n_bonding_features))
         row_counter = -1
         for row in db_iterator:
             row_counter += 1
